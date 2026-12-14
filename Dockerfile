@@ -18,4 +18,4 @@ RUN mkdir -p /app/jobs
 
 EXPOSE 10000
 
-CMD ["sh", "-c", "gunicorn app:app --bind 0.0.0.0: --workers 1 --threads 4 --timeout 600"]
+CMD ["sh", "-c", "gunicorn app:app --bind 0.0.0.0:${PORT:-10000} --workers 1 --threads 4 --timeout 600"]
