@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenScan: paper in, text out</title>
+<meta name="description" content="Turn scanned PDFs and photos into searchable PDF, Word and Excel files. Runs on your own machine.">
+<style>
+:root{
+  --bg:#e8edf1; --bg2:#dde4ea; --ink:#0d1b2a; --mute:#566676; --sheet:#fbfcfd; --line:#c9d3dc;
+  --signal:#0b8f86; --signal-ink:#ffffff; --signal-soft:rgba(11,143,134,.16); --warn:#b5481b; --low:rgba(224,120,40,.38);
+  --dock:#0d1b2a; --dock-ink:#e8edf1;
+  --sans:"Avenir Next","Segoe UI Variable Display","Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b141d; --bg2:#101c28; --ink:#e6edf3; --mute:#8fa1b1; --sheet:#16232f; --line:#27384a;
+  --signal:#2fd0c4; --signal-ink:#04211e; --signal-soft:rgba(47,208,196,.18); --warn:#f0a070; --low:rgba(240,150,70,.4);
+  --dock:#16232f; --dock-ink:#e6edf3}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--signal);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+/* nav */
+nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;letter-spacing:-.3px;text-decoration:none}
+.brand svg{width:26px;height:26px}
+nav .links{display:flex;gap:22px;font-size:14px;color:var(--mute)}
+nav .links a{text-decoration:none}nav .links a:hover{color:var(--ink)}
+@media(max-width:560px){nav .links{display:none}}
+
+/* hero */
+.hero{display:grid;gap:40px;padding:36px 0 56px;align-items:center}
+@media(min-width:960px){.hero{grid-template-columns:1fr 1.05fr;gap:64px;padding:56px 0 80px}}
+h1{font-size:clamp(44px,7vw,84px);line-height:.95;letter-spacing:-.045em;margin:0 0 20px;font-weight:800}
+.lede{font-size:19px;color:var(--mute);max-width:46ch;margin:0 0 28px}
+.formats{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.formats li{border:1px solid var(--line);background:var(--sheet);border-radius:6px;padding:4px 10px;font-size:13px;font-family:var(--mono)}
+
+/* the sheet: dropzone + scanner */
+.bench{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:22px}
+#drop{position:relative;display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;overflow:hidden;
+  background:var(--sheet);border:1px solid var(--line);border-radius:6px;aspect-ratio:1/.9;padding:8% 10%;
+  box-shadow:0 1px 0 var(--line),0 18px 40px -24px rgba(13,27,42,.45);transition:transform .2s}
+#drop:hover,#drop.over{transform:rotate(-.6deg)}
+#drop .ph{display:flex;flex-direction:column;gap:11px}
+#drop .ph i{display:block;height:11px;border-radius:2px;background:var(--line)}
+#drop .ph i.t{height:20px;width:58%;background:var(--ink);opacity:.82;margin-bottom:8px}
+#drop .tbl{margin-top:22px;border:1.5px solid var(--line);border-radius:2px;display:grid;grid-template-columns:repeat(3,1fr)}
+#drop .tbl b{height:26px;border-right:1.5px solid var(--line);border-bottom:1.5px solid var(--line)}
+#drop .tbl b:nth-child(3n){border-right:0}#drop .tbl b:nth-last-child(-n+3){border-bottom:0}
+#drop .scan{position:absolute;left:0;right:0;top:0;height:64px;pointer-events:none;
+  background:linear-gradient(to bottom,transparent,var(--signal-soft) 78%,var(--signal));border-bottom:2px solid var(--signal);
+  transform:translateY(-70px);animation:sweep 4.8s cubic-bezier(.45,0,.3,1) infinite}
+#drop .read{position:absolute;inset:0;background:var(--sheet);pointer-events:none;
+  clip-path:inset(0 0 100% 0);animation:reveal 4.8s cubic-bezier(.45,0,.3,1) infinite}
+@keyframes sweep{0%{transform:translateY(-70px)}70%,100%{transform:translateY(calc(var(--h,420px)))}}
+@keyframes reveal{0%{clip-path:inset(0 0 100% 0)}70%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 0)}}
+#drop .read{padding:9% 10%;font:15px/1.6 var(--serif);color:var(--ink)}
+#drop .read h4{font:700 21px/1.2 var(--serif);margin:0 0 10px}
+#drop .read p{margin:0 0 12px;max-width:34ch}
+#drop .read table{border-collapse:collapse;width:100%;font:13px var(--mono)}
+#drop .read td{border:1px solid var(--line);padding:3px 7px}
+#drop .cta{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);background:var(--ink);color:var(--bg);
+  border-radius:999px;padding:11px 22px;font:600 15px var(--sans);white-space:nowrap;box-shadow:0 8px 24px -8px rgba(0,0,0,.5)}
+.picked #drop .scan,.picked #drop .read{animation:none}
+.picked #drop .read{clip-path:none;display:none}
+.picked #drop .cta{background:var(--signal);color:var(--signal-ink)}
+@media(prefers-reduced-motion:reduce){#drop .scan{animation:none;opacity:0}#drop .read{animation:none;clip-path:inset(0 0 0 0)}#drop:hover,#drop.over{transform:none}}
+
+.controls{display:grid;gap:16px;margin-top:18px}
+.controls h2{font-size:13px;font-weight:700;margin:0 0 8px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--sheet);border-radius:999px;padding:5px 13px;font:14px var(--sans);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.toggles{display:flex;flex-wrap:wrap;gap:6px 22px}
+.toggles label{display:flex;gap:8px;align-items:center;cursor:pointer;font-size:14px}
+.toggles input{width:17px;height:17px;accent-color:var(--signal)}
+.run{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.btn{font:700 16px var(--sans);border:0;border-radius:10px;padding:13px 26px;cursor:pointer;background:var(--signal);color:var(--signal-ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#fname{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+#prog{display:none}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--signal);transition:width .3s}
+#progtxt{font-size:14px;color:var(--mute);margin-top:6px}
+#err{display:none;color:var(--warn);font-weight:600;font-size:15px}
+
+/* workspace */
+#work{display:none;padding:8px 0 120px}
+.has-result #work{display:block}
+.wbar{display:flex;flex-wrap:wrap;gap:14px;align-items:baseline;justify-content:space-between;margin:12px 0 14px}
+.wbar h2{margin:0;font-size:28px;letter-spacing:-.03em}
+.wbar .meta{color:var(--mute);font-size:14px}
+.ws{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:1000px){.ws{grid-template-columns:96px minmax(0,1.1fr) minmax(0,1fr)}}
+.rail{display:flex;gap:10px;overflow:auto;padding-bottom:4px}
+@media(min-width:1000px){.rail{flex-direction:column;max-height:80vh;padding:0 4px 0 0}}
+.rail button{flex:0 0 auto;width:88px;border:2px solid transparent;border-radius:6px;padding:0;background:var(--sheet);cursor:pointer;position:relative;overflow:hidden;line-height:0;box-shadow:0 0 0 1px var(--line)}
+.rail button[aria-current=true]{border-color:var(--signal)}
+.rail img{width:100%;display:block}
+.rail span{position:absolute;right:4px;bottom:4px;background:var(--ink);color:var(--bg);font:600 11px var(--sans);padding:1px 6px;border-radius:9px;line-height:1.5}
+.pane{background:var(--sheet);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:0}
+.ptool{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:14px}
+.ptool .sp{flex:1}
+.ghost{font:600 14px var(--sans);background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.ghost:hover:not(:disabled){border-color:var(--signal)}.ghost:disabled{opacity:.4;cursor:default}
+.ptool label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.ptool input{accent-color:var(--signal)}
+.viewer{overflow:auto;max-height:78vh;background:var(--bg2);border-radius:0 0 12px 12px;padding:14px}
+.pagewrap{position:relative;line-height:0;max-width:760px;margin:0 auto;box-shadow:0 14px 34px -18px rgba(0,0,0,.5)}
+.pagewrap img{width:100%;display:block}
+.pagewrap .w{position:absolute;background:var(--signal-soft);outline:1px solid var(--signal);display:none}
+.pagewrap .w.low{background:var(--low);outline-color:var(--warn)}
+.pagewrap .t{position:absolute;border:2px dashed var(--warn);display:none;pointer-events:none}
+.pagewrap.show .w,.pagewrap.show .t{display:block}
+textarea{flex:1;width:100%;min-height:50vh;height:78vh;border:0;border-radius:0 0 12px 12px;padding:18px 20px;resize:vertical;background:transparent;color:var(--ink);font:16px/1.7 var(--serif);tab-size:14}
+#pmeta{font-size:13px;color:var(--mute)}
+
+/* export dock */
+.dock{position:fixed;left:50%;bottom:16px;transform:translate(-50%,140%);transition:transform .35s cubic-bezier(.2,.8,.2,1);
+  background:var(--dock);color:var(--dock-ink);border-radius:16px;padding:10px;display:flex;gap:6px;align-items:center;z-index:10;
+  box-shadow:0 18px 50px -12px rgba(0,0,0,.55);max-width:calc(100vw - 24px);overflow:auto}
+.has-result .dock{transform:translate(-50%,0)}
+.dock span{font-size:13px;padding:0 10px;opacity:.7;white-space:nowrap}
+.dock a{background:rgba(255,255,255,.1);color:inherit;text-decoration:none;font:600 14px var(--sans);padding:9px 14px;border-radius:10px;white-space:nowrap}
+.dock a:hover{background:var(--signal);color:var(--signal-ink)}
+@media(prefers-reduced-motion:reduce){.dock{transition:none}html{scroll-behavior:auto}}
+
+/* notes */
+.notes{border-top:1px solid var(--line);padding:44px 0 56px;display:grid;gap:28px}
+@media(min-width:800px){.notes{grid-template-columns:repeat(3,1fr);gap:44px}}
+.notes h3{margin:0 0 6px;font-size:18px;letter-spacing:-.02em}
+.notes p{margin:0;color:var(--mute);max-width:40ch}
+footer{padding:0 0 40px;color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#top" aria-label="OpenScan home">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="5" y="3" width="22" height="26" rx="2" fill="var(--sheet)" stroke="currentColor" stroke-width="2"/><path d="M9 11h14M9 16h14M9 21h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M1 16h30" stroke="var(--signal)" stroke-width="2.6" stroke-linecap="round"/></svg>
+      OpenScan
+    </a>
+    <div class="links"><a href="#top">Scan</a><a href="#how">What you get</a></div>
+  </nav>
+
+  <header class="hero" id="top">
+    <div>
+      <h1>Paper in.<br>Text out.</h1>
+      <p class="lede">Drop in a scanned PDF or a photo of a page. Get back a searchable PDF, an editable Word file, and your tables as Excel sheets. Everything runs on this computer.</p>
+      <ul class="formats" aria-label="Supported files"><li>PDF</li><li>PNG</li><li>JPG</li><li>TIFF</li><li>BMP</li><li>WebP</li></ul>
+    </div>
+
+    <div class="bench" id="bench">
+      <input type="file" id="file" hidden accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.gif">
+      <button type="button" id="drop" aria-label="Choose a PDF or image to scan, or drop one here">
+        <div class="ph" aria-hidden="true"><i class="t"></i><i style="width:92%"></i><i style="width:84%"></i><i style="width:90%"></i>
+          <div class="tbl"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+          <i style="width:76%"></i><i style="width:55%"></i></div>
+        <div class="read" aria-hidden="true"><h4>Quarterly Sales Report</h4><p>This report summarises revenue by region for the year.</p>
+          <table><tr><td>Region</td><td>Q1</td><td>Total</td></tr><tr><td>North</td><td>1200</td><td>2550</td></tr><tr><td>South</td><td>980</td><td>2080</td></tr></table></div>
+        <div class="scan" aria-hidden="true"></div>
+        <span class="cta" id="cta">Choose a file or drop it here</span>
+      </button>
+
+      <div class="controls">
+        <div><h2 id="lh">Languages on the page</h2><div class="chips" id="langs" role="group" aria-labelledby="lh"></div></div>
+        <div class="toggles">
+          <label><input type="checkbox" id="deskew" checked> Straighten tilted scans</label>
+          <label><input type="checkbox" id="tables" checked> Find tables</label>
+        </div>
+        <div class="run"><button class="btn" id="go" disabled>Scan document</button><span id="fname">No file chosen</span></div>
+        <div id="prog" role="status" aria-live="polite"><div class="bar"><i id="barfill"></i></div><div id="progtxt"></div></div>
+        <div id="err" role="alert"></div>
+      </div>
+    </div>
+  </header>
+
+  <main id="work" aria-live="polite">
+    <div class="wbar">
+      <h2 id="summary"></h2><div class="meta" id="detail"></div>
+    </div>
+    <div class="ws">
+      <div class="rail" id="rail" aria-label="Pages"></div>
+      <section class="pane" aria-label="Scanned page">
+        <div class="ptool">
+          <button class="ghost" id="prev" aria-label="Previous page">Previous</button>
+          <span id="pg"></span>
+          <button class="ghost" id="next" aria-label="Next page">Next</button>
+          <span class="sp"></span>
+          <label><input type="checkbox" id="overlay" checked> Show words</label>
+        </div>
+        <div class="viewer"><div class="pagewrap show" id="pagewrap"><img id="pimg" alt="Scanned page"></div></div>
+      </section>
+      <section class="pane" aria-label="Recognized text">
+        <div class="ptool"><span id="pmeta"></span><span class="sp"></span><button class="ghost" id="copy">Copy text</button></div>
+        <textarea id="text" readonly spellcheck="false" aria-label="Recognized text for this page"></textarea>
+      </section>
+    </div>
+  </main>
+
+  <section class="notes" id="how">
+    <div><h3>Searchable PDF</h3><p>Your original scan stays exactly as it looks, with an invisible text layer so you can search and select.</p></div>
+    <div><h3>Word and Excel</h3><p>Headings, paragraphs and tables come through as real Word content. Each ruled table becomes its own Excel sheet.</p></div>
+    <div><h3>Stays on this machine</h3><p>Files are processed locally and removed after two hours. Nothing is sent to an outside service.</p></div>
+  </section>
+  <footer>OpenScan uses Tesseract, OpenCV and PyMuPDF. Check low-confidence words (shown in orange) before relying on the text.</footer>
+</div>
+
+<div class="dock" id="dock" role="region" aria-label="Download results">
+  <span>Download</span>
+  <a id="d-pdf" download>Searchable PDF</a><a id="d-docx" download>Word</a><a id="d-xlsx" download>Excel</a><a id="d-txt" download>Text</a>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let selected=new Set(['eng']),file=null,job=null,pages=[],cur=1,langList=[];
+
+fetch('/api/langs').then(r=>r.json()).then(list=>{
+  langList=list;const box=$('langs');
+  list.forEach(l=>{
+    const c=document.createElement('button');c.type='button';c.className='chip';c.textContent=l.name;
+    c.setAttribute('aria-pressed',selected.has(l.code));
+    c.onclick=()=>{selected.has(l.code)?selected.delete(l.code):selected.add(l.code);
+      if(!selected.size)selected.add(langList.some(x=>x.code==='eng')?'eng':l.code);
+      [...box.children].forEach((x,i)=>x.setAttribute('aria-pressed',selected.has(list[i].code)))};
+    box.appendChild(c)});
+}).catch(()=>{});
+
+/* scan bar travels the height of the sheet */
+const drop=$('drop');
+const setH=()=>drop.style.setProperty('--h',(drop.clientHeight)+'px');setH();addEventListener('resize',setH);
+
+drop.onclick=()=>$('file').click();
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>setFile(e.dataTransfer.files[0]));
+$('file').onchange=e=>setFile(e.target.files[0]);
+function setFile(f){
+  if(!f)return;file=f;
+  $('fname').textContent=f.name+' ('+(f.size/1048576).toFixed(1)+' MB)';
+  $('cta').textContent='Ready: '+(f.name.length>26?f.name.slice(0,24)+'…':f.name);
+  $('bench').classList.add('picked');$('go').disabled=false;$('err').style.display='none';
+}
+function fail(m){$('err').textContent=m;$('err').style.display='block';$('prog').style.display='none';$('go').disabled=false}
+
+$('go').onclick=async()=>{
+  if(!file)return;
+  $('go').disabled=true;$('err').style.display='none';document.body.classList.remove('has-result');
+  $('prog').style.display='block';$('barfill').style.width='4%';$('progtxt').textContent='Uploading…';
+  const fd=new FormData();fd.append('file',file);fd.append('langs',[...selected].join(','));
+  fd.append('deskew',$('deskew').checked?'1':'0');fd.append('tables',$('tables').checked?'1':'0');
+  let r;try{r=await fetch('/api/jobs',{method:'POST',body:fd})}catch(e){return fail('Upload failed. Check that the server is still running, then try again.')}
+  const j=await r.json();if(!r.ok)return fail(j.error||'Upload failed. Try a different file.');
+  job=j.id;poll();
+};
+async function poll(){
+  let s;try{s=await (await fetch('/api/jobs/'+job)).json()}catch(e){return fail('Lost connection to the server. Scan again.')}
+  if(s.state==='error')return fail('This file could not be scanned: '+s.error);
+  const pct=s.total?Math.round(100*s.done/s.total):0;
+  $('barfill').style.width=Math.max(6,pct)+'%';
+  $('progtxt').textContent=s.state==='done'?'Finishing exports…':`Scanning page ${Math.min(s.done+1,s.total)} of ${s.total}`;
+  if(s.state!=='done')return setTimeout(poll,700);
+  pages=s.pages;show(s);
+}
+function show(s){
+  $('prog').style.display='none';$('go').disabled=false;
+  const words=pages.reduce((a,p)=>a+p.words,0),tabs=pages.reduce((a,p)=>a+p.tables,0);
+  $('summary').textContent=pages.length===1?'1 page scanned':`${pages.length} pages scanned`;
+  $('detail').textContent=`${words.toLocaleString()} words, ${tabs} table${tabs===1?'':'s'} found`;
+  ['pdf','docx','xlsx','txt'].forEach(f=>$('d-'+f).href=`/api/jobs/${job}/download/${f}`);
+  const rail=$('rail');rail.innerHTML='';
+  pages.forEach(p=>{const b=document.createElement('button');b.setAttribute('aria-label','Page '+p.n);
+    b.innerHTML=`<img loading="lazy" alt="" src="/api/jobs/${job}/pages/${p.n}.jpg"><span>${p.n}</span>`;
+    b.onclick=()=>go(p.n);rail.appendChild(b)});
+  document.body.classList.add('has-result');go(1);
+  $('work').scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function go(n){
+  cur=n;const p=pages[n-1];
+  $('pg').textContent=`Page ${n} of ${pages.length}`;$('prev').disabled=n<=1;$('next').disabled=n>=pages.length;
+  [...$('rail').children].forEach((b,i)=>b.setAttribute('aria-current',i===n-1));
+  $('text').value=p.text||'No text found on this page.';
+  $('pmeta').textContent=`${p.conf}% average confidence`+(p.angle?`, straightened ${p.angle}°`:'')+(p.tables?`, ${p.tables} table${p.tables>1?'s':''}`:'');
+  const wrap=$('pagewrap');wrap.querySelectorAll('.w,.t').forEach(e=>e.remove());
+  $('pimg').src=`/api/jobs/${job}/pages/${n}.jpg`;
+  let d;try{d=await (await fetch(`/api/jobs/${job}/pages/${n}`)).json()}catch(e){return}
+  if(cur!==n)return;
+  const pc=(v,t)=>(100*v/t)+'%';
+  d.words.forEach(([x,y,w,h,c,t])=>{const e=document.createElement('div');e.className='w'+(c<70?' low':'');e.title=`${t} (${c}%)`;
+    Object.assign(e.style,{left:pc(x,d.width),top:pc(y,d.height),width:pc(w,d.width),height:pc(h,d.height)});wrap.appendChild(e)});
+  d.tables.forEach(([x,y,w,h])=>{const e=document.createElement('div');e.className='t';
+    Object.assign(e.style,{left:pc(x,d.width),top:pc(y,d.height),width:pc(w,d.width),height:pc(h,d.height)});wrap.appendChild(e)});
+}
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
+$('overlay').onchange=e=>$('pagewrap').classList.toggle('show',e.target.checked);
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('text').value);$('copy').textContent='Copied'}catch(e){$('text').select();document.execCommand('copy');$('copy').textContent='Copied'}
+  setTimeout(()=>$('copy').textContent='Copy text',1500)};
+</script>
+</body>
+</html>
